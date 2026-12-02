@@ -345,7 +345,7 @@ function drawChart(rows, totalSteps) {
 
 async function refresh() {
   try {
-    const r = await fetch('https://sviniak.tailb4228d.ts.net:10000/api/status').catch(() => fetch('/api/status'));
+    const r = await fetch('https://raw.githubusercontent.com/saatvik-viniak/qwen36-dashboard-data/main/status.json?t=' + Math.floor(Date.now() / 30000)) .catch(() => fetch('/api/status'));
     const d = await r.json();
     document.getElementById('updated').textContent = 'Live · ' + new Date(d.now * 1000).toLocaleTimeString();
 

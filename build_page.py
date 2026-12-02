@@ -12,6 +12,8 @@ import sys
 import urllib.request
 
 LIVE = "https://sviniak.tailb4228d.ts.net:10000"
+DATA = ("https://raw.githubusercontent.com/saatvik-viniak/qwen36-dashboard-data/"
+        "main/status.json")
 LOCAL = "http://127.0.0.1:8765"
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -29,7 +31,8 @@ def main():
     assert "fetch('/api/status')" in html, "dashboard HTML changed shape"
     html = html.replace(
         "fetch('/api/status')",
-        f"fetch('{LIVE}/api/status').catch(() => fetch('/api/status'))",
+        f"fetch('{DATA}?t=' + Math.floor(Date.now() / 30000))"
+        " .catch(() => fetch('/api/status'))",
     )
     html = html.replace('href="/diff/${b.slug}"', f'href="{LIVE}/diff/${{b.slug}}"')
 
