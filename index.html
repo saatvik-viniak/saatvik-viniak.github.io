@@ -345,7 +345,7 @@ function drawChart(rows, totalSteps) {
 
 async function refresh() {
   try {
-    const r = await fetch('/api/status');
+    const r = await fetch('https://sviniak.tailb4228d.ts.net:10000/api/status').catch(() => fetch('/api/status'));
     const d = await r.json();
     document.getElementById('updated').textContent = 'Live · ' + new Date(d.now * 1000).toLocaleTimeString();
 
@@ -427,7 +427,7 @@ async function refresh() {
     }
 
     document.getElementById('bench_body').innerHTML = (d.benchmarks || []).map(b =>
-      `<tr><td><a href="/diff/${b.slug}" style="color:var(--accent);text-decoration:none;font-weight:700;">${b.name} &rarr;</a><div class="sub">click for diff</div></td><td class="sub" style="max-width:260px;">${b.config || ''}</td><td>${fmtCell(b.base)}</td><td>${fmtCell(b.v3)}</td></tr>`
+      `<tr><td><a href="https://sviniak.tailb4228d.ts.net:10000/diff/${b.slug}" style="color:var(--accent);text-decoration:none;font-weight:700;">${b.name} &rarr;</a><div class="sub">click for diff</div></td><td class="sub" style="max-width:260px;">${b.config || ''}</td><td>${fmtCell(b.base)}</td><td>${fmtCell(b.v3)}</td></tr>`
     ).join('');
 
     document.getElementById('gpus').innerHTML = (d.gpus || []).map(g =>
