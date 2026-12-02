@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Qwen3.6-35B-A3B Looped — Live Loss & Benchmarks</title>
+<style>
+  :root {
+    --bg: #0b0f17; --card: #121826; --border: #232d42; --text: #e6edf7;
+    --muted: #8b9bb4; --accent: #38bdf8; --green: #34d399; --amber: #fbbf24; --rose: #fb7185;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+         background: var(--bg); color: var(--text); padding: 20px; max-width: 1200px; margin: 0 auto; }
+  header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+  h1 { margin: 0; font-size: 1.35rem; font-weight: 700; letter-spacing: -0.01em; }
+  .pill { font-size: 0.78rem; padding: 4px 10px; border-radius: 999px; background: #1a2436; border: 1px solid var(--border); color: var(--muted); }
+  .pill.live { color: var(--green); border-color: rgba(52,211,153,0.4); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 10px; margin-bottom: 16px; }
+  .stat { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .stat .k { font-size: 0.74rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .stat .v { font-size: 1.2rem; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  .card h2 { margin: 0 0 12px 0; font-size: 1rem; font-weight: 600; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .chart-wrap { width: 100%; max-width: 680px; aspect-ratio: 640 / 460; margin: 4px auto 10px auto; position: relative; }
+  .tip { position: absolute; pointer-events: none; display: none; background: rgba(15,23,42,0.95);
+         border: 1px solid #38bdf8; border-radius: 8px; padding: 7px 10px; font-size: 0.78rem;
+         color: #e6edf7; box-shadow: 0 8px 20px rgba(0,0,0,0.45); white-space: nowrap; z-index: 10;
+         font-variant-numeric: tabular-nums; line-height: 1.45; }
+  svg { width: 100%; height: 100%; display: block; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em; }
+  .tag { display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 0.76rem; font-weight: 600; }
+  .tag.done { background: rgba(52,211,153,0.14); color: var(--green); }
+  .tag.running { background: rgba(56,189,248,0.16); color: var(--accent); }
+  .tag.starting { background: rgba(251,191,36,0.14); color: var(--amber); }
+  .tag.not_run { background: rgba(139,155,180,0.12); color: var(--muted); }
+  .prog { height: 7px; background: #1d2638; border-radius: 999px; overflow: hidden; margin-top: 6px; }
+  .prog > div { height: 100%; background: linear-gradient(90deg, var(--accent), var(--green)); transition: width 0.4s; }
+  .mini-prog { height: 5px; background: #1d2638; border-radius: 999px; overflow: hidden; margin-top: 4px; max-width: 180px; }
+  .mini-prog > div { height: 100%; background: var(--accent); }
+  .slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 8px; margin-top: 10px; }
+  .slot-box { background: #0e1420; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+  .slot-box.busy { border-color: rgba(56,189,248,0.45); }
+  .slot-box .sk { color: var(--muted); font-size: 0.72rem; }
+  .slot-box .sv { font-weight: 700; margin-top: 2px; color: var(--accent); }
+  .slot-box.idle .sv { color: var(--muted); }
+  pre { margin: 0; font-size: 0.78rem; color: var(--muted); background: #0c111b; padding: 10px 12px; border-radius: 8px; overflow-x: auto; max-height: 180px; }
+  .gpus { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+  .sub { font-size: 0.78rem; color: var(--muted); }
+  .spec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+  .spec-box { background: #0e1420; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .spec-box h3 { margin: 0 0 8px 0; font-size: 0.88rem; color: var(--accent); letter-spacing: 0.01em; }
+  .spec-box ul { margin: 0; padding-left: 18px; font-size: 0.83rem; line-height: 1.55; color: #cbd5e1; }
+  .spec-box li { margin-bottom: 4px; }
+  .spec-box code { background: #182234; color: #93c5fd; padding: 1px 5px; border-radius: 4px; font-size: 0.78rem; }
+  .mix-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; margin: 8px 0 10px 0; border: 1px solid var(--border); }
+  .mix-leg { display: flex; flex-wrap: wrap; gap: 10px; font-size: 0.78rem; color: #cbd5e1; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Qwen3.6-35B-A3B Looped &mdash; Live Training &amp; Benchmarks</h1>
+  <span id="updated" class="pill live">Connecting...</span>
+</header>
+
+<div class="grid">
+  <div class="stat"><div class="k">A100 Stage</div><div class="v" id="s_stage">&mdash;</div></div>
+  <div class="stat"><div class="k">Step</div><div class="v" id="s_step">&mdash;</div></div>
+  <div class="stat"><div class="k">Loss / EMA</div><div class="v" id="s_loss">&mdash;</div></div>
+  <div class="stat"><div class="k">Train Speed</div><div class="v" id="s_tps">&mdash;</div></div>
+  <div class="stat"><div class="k">Loop Gates (g1, g2)</div><div class="v" id="s_gates">&mdash;</div></div>
+  <div class="stat"><div class="k">ETA / Finish (CST) / VRAM</div><div class="v" id="s_eta" style="font-size:1.0rem">&mdash;</div></div>
+</div>
+
+<div class="card">
+  <h2>
+    <span>A100 80 GB Live Log Loss (0 &rarr; 600 Steps)</span>
+    <span class="sub" id="meta_note"></span>
+  </h2>
+  <div class="chart-wrap" id="chart"></div>
+  <div class="prog"><div id="prog_bar" style="width:0%"></div></div>
+</div>
+
+<div class="card">
+  <h2>
+    <span>Local 3&times;V100 Live Benchmark Throughput &amp; Slots</span>
+    <span class="sub" id="local_model">&mdash;</span>
+  </h2>
+  <div class="grid" style="margin-bottom:10px;">
+    <div class="stat"><div class="k">Active Stage</div><div class="v" id="l_stage" style="font-size:1.05rem">&mdash;</div></div>
+    <div class="stat"><div class="k">Aggregate Decode</div><div class="v" id="l_agg_tps" style="color:var(--green)">&mdash;</div></div>
+    <div class="stat"><div class="k">Per-Slot Speed</div><div class="v" id="l_slot_tps">&mdash;</div></div>
+    <div class="stat"><div class="k">Active Slots</div><div class="v" id="l_slots">&mdash;</div></div>
+  </div>
+  <div class="slots" id="slot_grid"></div>
+</div>
+
+<div class="card" id="a100_card" style="display:none;border-color:rgba(56,189,248,0.35);">
+  <h2>
+    <span>A100 80 GB Live Benchmark Throughput &amp; Slots</span>
+    <span class="sub" id="a100_model">&mdash;</span>
+  </h2>
+  <div class="grid" style="margin-bottom:10px;">
+    <div class="stat"><div class="k">Active Stage</div><div class="v" id="a_stage" style="font-size:1.05rem">&mdash;</div></div>
+    <div class="stat"><div class="k">Aggregate Decode</div><div class="v" id="a_agg_tps" style="color:var(--green)">&mdash;</div></div>
+    <div class="stat"><div class="k">Per-Slot Speed</div><div class="v" id="a_slot_tps">&mdash;</div></div>
+    <div class="stat"><div class="k">Active Slots</div><div class="v" id="a_slots">&mdash;</div></div>
+    <div class="stat"><div class="k">A100 GPU</div><div class="v" id="a_gpu" style="font-size:0.95rem">&mdash;</div></div>
+  </div>
+  <div class="slots" id="a100_slot_grid" style="grid-template-columns:repeat(auto-fit, minmax(105px, 1fr));"></div>
+</div>
+
+<div class="card">
+  <h2><span>Benchmark Matrix &mdash; Base (stock 40L Q4) vs Looped V3 (step600, 72L)</span><span class="sub">auto-refresh 8s</span></h2>
+  <table>
+    <thead><tr><th>Benchmark</th><th>Config &amp; Sampling</th><th>Base (stock Q4, no loop)</th><th>V3 (step600, native loop)</th></tr></thead>
+    <tbody id="bench_body"></tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>
+    <span>V3 Looped Architecture, LoRA Upgrades &amp; Training Recipe</span>
+    <span class="sub">189.2M trainable params (0.536% of 35.3B) &middot; BF16 on A100 80 GB</span>
+  </h2>
+  <div class="spec-grid">
+    <div class="spec-box">
+      <h3>Native T=3 Loop &amp; Learned Gates</h3>
+      <ul>
+        <li><b>Base model:</b> <code>Qwen3.6-35B-A3B</code> (40 physical layers, 3&times; Gated DeltaNet + 1&times; Full Attention macro-blocks, 256 routed experts + 1 shared, 3B active).</li>
+        <li><b>Recurrent core:</b> middle band <code>layers 12&ndash;27</code> (16 layers) runs <b>3 passes</b> (<code>72</code> effective layers / <code>72</code> cache slots) with shared physical weights (zero weight duplication in VRAM).</li>
+        <li><b>Prelude-restart gating:</b> at each extra pass boundary, <code>h = h0 + g_k &middot; (h_prev &minus; h0)</code>. Upgraded in V3 with a dedicated FP32 AdamW (<code>lr=1e-2</code>) so <code>[g1, g2]</code> actively learn optimal pass blending instead of staying stuck at <code>0.50</code>.</li>
+      </ul>
+    </div>
+    <div class="spec-box">
+      <h3>V3 LoRA &amp; Unfrozen Router Architecture</h3>
+      <ul>
+        <li><b>Core Band (12&ndash;27):</b> <code>r=256, &alpha;=256</code> across 116 GDN + Full-Attn (<code>v/o</code>) + Shared-Expert projections, shared across all 3 passes.</li>
+        <li><b>Prelude (0&ndash;11) &amp; Coda (28&ndash;39):</b> <code>r=64, &alpha;=64</code> across 174 projections so the prelude prepares representations and the coda cleanly reads out 3-pass refined states.</li>
+        <li><b>Unfrozen MoE Routers:</b> all 40 physical 256-expert routers (<code>mlp.gate.weight</code>) unfrozen directly at gentle <code>0.25&times; lr</code>, enabling pass-aware expert routing specialization.</li>
+        <li><b>Multi-turn masking &amp; zero truncation:</b> supervises <i>all</i> assistant turns (masking user/tool outputs), with every sample verified <code>&le; 8,192</code> tok so zero traces cut off mid-thought.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="spec-box" style="margin-top:12px;">
+    <h3>Curated Frontier Distillation Mix (3,730 non-truncated, uniformly shuffled rows)</h3>
+    <div class="sub" style="margin-bottom:4px;">Zero Terminal-Bench / benchmark-scaffold leakage &middot; zero DeepSeek distill &middot; zero <code>codeforces-cots</code> repeat</div>
+    <div class="mix-bar">
+      <div style="width:45.0%;background:#3b82f6;" title="Fable-5 coding &amp; debugging: 1,680 (45.0%)"></div>
+      <div style="width:27.6%;background:#10b981;" title="Qwen3.8-Max / GLM-5.2 / Kimi-K3: 1,030 (27.6%)"></div>
+      <div style="width:19.3%;background:#f59e0b;" title="OpenR1-Math-220k verified: 720 (19.3%)"></div>
+      <div style="width:8.1%;background:#a855f7;" title="OpenThoughts3 hard math: 300 (8.0%)"></div>
+    </div>
+    <div class="mix-leg">
+      <span><i class="dot" style="background:#3b82f6"></i><b>45.0% (1,680)</b> Fable-5 Coding &amp; Debugging (deduped multi-turn traces)</span>
+      <span><i class="dot" style="background:#10b981"></i><b>27.6% (1,030)</b> Qwen3.8-Max / GLM-5.2 / Kimi-K3 (450 tool-use, 350 math, 230 reasoning)</span>
+      <span><i class="dot" style="background:#f59e0b"></i><b>19.3% (720)</b> OpenR1-Math-220k (verified <code>oxed{}</code>)</span>
+      <span><i class="dot" style="background:#a855f7"></i><b>8.0% (300)</b> OpenThoughts3 hard math</span>
+    </div>
+    <div class="sub" style="margin-top:10px;">
+      <b>Schedule:</b> Stage 1 (steps 1&ndash;400, <code>lr=4e-5 &rarr; 1.1e-5</code>) adapts the full 40-layer LoRA, 40 unfrozen MoE routers, and loop gates on the 3,730-row broad mix.
+      After training, all 290 LoRA layers + 40 F32 MoE routers + F16-dense promotion bake cleanly into a single 40-layer GGUF for our Phase 4 3&times;V100 tensor-parallel engine.
+    </div>
+  </div>
+  <div class="spec-box" style="margin-top:12px;border-color:rgba(251,191,36,0.4);">
+    <h3 style="color:var(--amber);">Stage-2 &amp; Stage-3 Hard Frontier Cooldown (Steps 401 &rarr; 506 &rarr; 600)</h3>
+    <ul>
+      <li><b>Stage 2 (Steps 401 &rarr; 506, 854 unseen rows, <code>lr=1.5e-5 &rarr; 1.5e-6</code>):</b> Injected missed pure algorithmic coding traces (<code>540</code> Qwen3.8-Max/GLM-5.2/Kimi-K3 <code>code</code> + <code>37</code> OpenThoughts3 hard <code>code</code>) alongside <code>180</code> long Olympiad math and <code>97</code> deep unseen Fable-5 debugging traces.</li>
+      <li><b>Stage 3 (Steps 507 &rarr; 600, 752 unseen rows, <code>lr=8e-6 &rarr; 1e-6</code>):</b> Final low-LR hard-task polish adding <b>Graduate-level STEM / Science reasoning</b> (<code>200</code> Nemotron STEM) + <b>multi-file repo bug-fixing</b> (<code>140</code> resolved <code>SWE-smith</code> + <code>70</code> deep Fable-5) + <code>190</code> hard algorithmic coding + <code>152</code> Olympiad/OT3 math.</li>
+      <li><b>All 8 checkpoints archived:</b> <code>step100</code>, <code>step200</code>, <code>step300</code>, <code>step400</code>, <code>step453</code>, <code>step506</code>, <code>step550</code>, and <code>step600</code> (final gates <code>[0.3902, 0.2784]</code>) backed up with byte verification on NAS.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="card">
+  <h2><span>Local GPUs &amp; Benchmark Log</span></h2>
+  <div class="gpus" id="gpus" style="margin-bottom:12px;"></div>
+  <pre id="chain_log">Waiting for log...</pre>
+</div>
+
+<script>
+function fmtTok(n) {
+  if (!n || n <= 0) return '';
+  if (n >= 1000000) return `${(n / 1000000).toFixed(2)}M tok`;
+  return `${Math.round(n / 1000)}k tok`;
+}
+
+function fmtCell(c) {
+  if (!c || c.status === 'not_run') return '<span class="tag not_run">[not run]</span>';
+  if (c.status === 'starting') return `<span class="tag starting">running 0/${c.total}</span><div class="mini-prog"><div style="width:4%"></div></div>`;
+  const pct = c.pct !== null && c.pct !== undefined ? ` (${c.pct.toFixed(1)}%)` : '';
+  const totStr = c.total_tok ? `<div class="sub" style="margin-top:3px;">${fmtTok(c.total_tok)}${c.mean_tok ? ` &middot; avg ${(c.mean_tok/1000).toFixed(1)}k` : ''}</div>` : '';
+  const cls = c.status === 'done' ? 'done' : 'running';
+  let bar = '';
+  if (c.status === 'running' && c.total > 0) {
+    const p = Math.min(100, Math.round(100 * c.done / c.total));
+    bar = `<div class="mini-prog"><div style="width:${p}%"></div></div>`;
+  }
+  return `<span class="tag ${cls}">${c.correct}/${c.done}${c.done < c.total ? ' of ' + c.total : ''}${pct}</span>${totStr}${bar}`;
+}
+
+function drawChart(rows, totalSteps) {
+  const el = document.getElementById('chart');
+  if (!rows || rows.length === 0) {
+    el.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#8b9bb4;">Waiting for first training step on A100...</div>';
+    return;
+  }
+  const W = 640, H = 460, P = {l: 68, r: 28, t: 28, b: 56};
+  const maxSteps = totalSteps || 550;
+  const ys = rows.map(r => r.loss);
+
+  // Double-pass EMA for a clean, smooth monotonic-feeling log-loss curve (no jagged batch noise)
+  const ema1 = [], ema2 = [];
+  let e1 = ys[0];
+  for (let i = 0; i < ys.length; i++) { e1 = i === 0 ? ys[0] : 0.92 * e1 + 0.08 * ys[i]; ema1.push(e1); }
+  let e2 = ema1[0];
+  for (let i = 0; i < ema1.length; i++) { e2 = i === 0 ? ema1[0] : 0.85 * e2 + 0.15 * ema1[i]; ema2.push(e2); }
+
+  // Classic Matplotlib 4:3 framing with clean margins like image.png
+  const initLoss = ys[0];
+  const topTick = Math.ceil(Math.max(initLoss, Math.max(...ema2)) * 10) / 10; // e.g. 0.6
+  const xMin = -20, xMax = maxSteps + 30;
+  const yMin = -topTick * 0.06, yMax = topTick * 1.03;
+
+  const sx = x => P.l + (x - xMin) / (xMax - xMin) * (W - P.l - P.r);
+  const sy = y => H - P.b - (Math.max(yMin, Math.min(yMax, y)) - yMin) / Math.max(1e-6, yMax - yMin) * (H - P.t - P.b);
+
+  let grid = '';
+  // Crisp clean plot frame with inward ticks on all 4 sides (no noisy gridlines)
+  grid += `<rect x="${P.l}" y="${P.t}" width="${W - P.l - P.r}" height="${H - P.t - P.b}" fill="#0d1320" stroke="#94a3b8" stroke-width="1.3"/>`;
+
+  const nYTicks = Math.max(4, Math.round(topTick * 10));
+  const yStep = topTick / nYTicks;
+  for (let i = 0; i <= nYTicks; i++) {
+    const yv = i * yStep;
+    const yp = sy(yv);
+    grid += `<line x1="${P.l}" y1="${yp}" x2="${P.l+6}" y2="${yp}" stroke="#94a3b8" stroke-width="1.1"/>`;
+    grid += `<line x1="${W-P.r-6}" y1="${yp}" x2="${W-P.r}" y2="${yp}" stroke="#94a3b8" stroke-width="1.1"/>`;
+    grid += `<text x="${P.l-10}" y="${yp+4}" fill="#e2e8f0" font-size="13" text-anchor="end">${yv.toFixed(1)}</text>`;
+  }
+
+  const xTicks = [0, 100, 200, 300, 400, 500, 600];
+  for (const xv of xTicks) {
+    if (xv > maxSteps) continue;
+    const xp = sx(xv);
+    grid += `<line x1="${xp}" y1="${H-P.b}" x2="${xp}" y2="${H-P.b-6}" stroke="#94a3b8" stroke-width="1.1"/>`;
+    grid += `<line x1="${xp}" y1="${P.t}" x2="${xp}" y2="${P.t+6}" stroke="#94a3b8" stroke-width="1.1"/>`;
+    grid += `<text x="${xp}" y="${H-P.b+22}" fill="#e2e8f0" font-size="13" text-anchor="middle">${xv}</text>`;
+  }
+
+  // Axis labels
+  grid += `<text x="${(P.l + W - P.r)/2}" y="${H-10}" fill="#cbd5e1" font-size="14" text-anchor="middle">training steps</text>`;
+  grid += `<text x="20" y="${(P.t + H - P.b)/2}" fill="#cbd5e1" font-size="14" text-anchor="middle" transform="rotate(-90 20 ${(P.t + H - P.b)/2})">log loss</text>`;
+
+  const rawPts = rows.map(r => `${sx(r.step).toFixed(1)},${sy(r.loss).toFixed(1)}`).join(' ');
+  const smoothPts = rows.map((r, i) => `${sx(r.step).toFixed(1)},${sy(ema2[i]).toFixed(1)}`).join(' ');
+  const last = rows[rows.length - 1];
+  const lastY = ema2[ema2.length - 1];
+
+  // Vertical milestone markers at Step 400 (Stage 2) and Step 506 (Stage 3)
+  const s2x = sx(400);
+  const s3x = sx(506);
+  let s2Marker = '';
+  if (maxSteps >= 450) {
+    s2Marker += `<line x1="${s2x}" y1="${P.t}" x2="${s2x}" y2="${H-P.b}" stroke="rgba(251,191,36,0.45)" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <text x="${s2x+4}" y="${P.t+14}" fill="#fbbf24" font-size="10.5" font-weight="600">Stage 2</text>`;
+  }
+  if (maxSteps >= 550) {
+    s2Marker += `<line x1="${s3x}" y1="${P.t}" x2="${s3x}" y2="${H-P.b}" stroke="rgba(168,85,247,0.55)" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <text x="${s3x+4}" y="${P.t+14}" fill="#c084fc" font-size="10.5" font-weight="600">Stage 3</text>`;
+  }
+
+  const legX = W - P.r - 120, legY = P.t + 16;
+  const legend = `
+    <g font-size="11.5" fill="#cbd5e1">
+      <line x1="${legX}" y1="${legY}" x2="${legX+18}" y2="${legY}" stroke="rgba(148,163,184,0.45)" stroke-width="1.4"/>
+      <text x="${legX+24}" y="${legY+4}">raw loss</text>
+      <line x1="${legX}" y1="${legY+18}" x2="${legX+18}" y2="${legY+18}" stroke="#3b82f6" stroke-width="2.5"/>
+      <text x="${legX+24}" y="${legY+22}">EMA</text>
+    </g>`;
+
+  el.innerHTML = `<svg id="loss_svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">
+    <defs><clipPath id="plotClip"><rect x="${P.l}" y="${P.t}" width="${W - P.l - P.r}" height="${H - P.t - P.b}"/></clipPath></defs>
+    ${grid}
+    ${s2Marker}
+    <g clip-path="url(#plotClip)">
+      <polyline fill="none" stroke="rgba(148,163,184,0.34)" stroke-width="1.25" stroke-linejoin="round" points="${rawPts}"/>
+      <polyline fill="none" stroke="#3b82f6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="${smoothPts}"/>
+      <circle cx="${sx(last.step)}" cy="${sy(lastY)}" r="3.6" fill="#60a5fa"/>
+      <line id="h_line" x1="0" y1="${P.t}" x2="0" y2="${H-P.b}" stroke="rgba(56,189,248,0.65)" stroke-width="1.2" stroke-dasharray="3,3" style="display:none"/>
+      <circle id="h_dot" cx="0" cy="0" r="5" fill="#38bdf8" stroke="#ffffff" stroke-width="1.6" style="display:none"/>
+    </g>
+    ${legend}
+    <rect id="h_hit" x="${P.l}" y="${P.t}" width="${W - P.l - P.r}" height="${H - P.t - P.b}" fill="transparent" style="cursor:crosshair"/>
+  </svg><div id="loss_tip" class="tip"></div>`;
+
+  const svg = document.getElementById('loss_svg');
+  const hit = document.getElementById('h_hit');
+  const hLine = document.getElementById('h_line');
+  const hDot = document.getElementById('h_dot');
+  const tip = document.getElementById('loss_tip');
+
+  function showAt(clientX, clientY) {
+    const rect = svg.getBoundingClientRect();
+    const vx = (clientX - rect.left) / rect.width * W;
+    const stepEst = xMin + (vx - P.l) / (W - P.l - P.r) * (xMax - xMin);
+    let bestI = 0, bestD = Infinity;
+    for (let i = 0; i < rows.length; i++) {
+      const dist = Math.abs(rows[i].step - stepEst);
+      if (dist < bestD) { bestD = dist; bestI = i; }
+    }
+    const row = rows[bestI];
+    const ey = ema2[bestI];
+    const px = sx(row.step), py = sy(ey);
+    hLine.setAttribute('x1', px); hLine.setAttribute('x2', px); hLine.style.display = '';
+    hDot.setAttribute('cx', px); hDot.setAttribute('cy', py); hDot.style.display = '';
+
+    const stg = row.step > 506 ? 'Stage 3' : (row.step > 400 ? 'Stage 2' : 'Stage 1');
+    const gStr = row.gates ? row.gates.map(v => v.toFixed(3)).join(', ') : '—';
+    tip.innerHTML =
+      `<div><b>Step ${row.step}</b> <span style="color:#94a3b8">(${stg})</span></div>` +
+      `<div>EMA: <b style="color:#60a5fa">${ey.toFixed(4)}</b> &middot; Raw: <b>${row.loss.toFixed(4)}</b></div>` +
+      `<div style="color:#94a3b8">LR: ${row.lr ? row.lr.toExponential(2) : '—'} &middot; Gates: [${gStr}]</div>`;
+    tip.style.display = 'block';
+    const leftPct = (px / W) * 100;
+    const topPct = (py / H) * 100;
+    tip.style.left = (leftPct > 62 ? `calc(${leftPct}% - ${tip.offsetWidth + 12}px)` : `calc(${leftPct}% + 12px)`);
+    tip.style.top = (topPct < 24 ? `calc(${topPct}% + 12px)` : `calc(${topPct}% - ${tip.offsetHeight + 10}px)`);
+  }
+  function hideTip() {
+    hLine.style.display = 'none';
+    hDot.style.display = 'none';
+    tip.style.display = 'none';
+  }
+  hit.addEventListener('mousemove', e => showAt(e.clientX, e.clientY));
+  hit.addEventListener('mouseleave', hideTip);
+  hit.addEventListener('touchmove', e => {
+    if (e.touches && e.touches[0]) { showAt(e.touches[0].clientX, e.touches[0].clientY); }
+  }, {passive: true});
+  hit.addEventListener('touchend', hideTip);
+}
+
+async function refresh() {
+  try {
+    const r = await fetch('/api/status');
+    const d = await r.json();
+    document.getElementById('updated').textContent = 'Live · ' + new Date(d.now * 1000).toLocaleTimeString();
+
+    const rows = d.train_rows || [];
+    const meta = d.train_meta || {};
+    const totalSteps = Math.max(meta.total_steps || 600, 600);
+    document.getElementById('s_stage').textContent = meta.stage || (rows.length ? 'Training' : 'Bootstrapping');
+    document.getElementById('meta_note').textContent = meta.note || '';
+
+    if (rows.length > 0) {
+      const last = rows[rows.length - 1];
+      let e = rows[0].loss;
+      for (let i = 1; i < rows.length; i++) e = 0.88 * e + 0.12 * rows[i].loss;
+      document.getElementById('s_step').textContent = `${last.step} / ${totalSteps}`;
+      document.getElementById('s_loss').textContent = `${last.loss.toFixed(3)} / ${e.toFixed(3)}`;
+      document.getElementById('s_tps').textContent = `${last.tok_s} tok/s`;
+      const g = last.gates || meta.loop_gates;
+      document.getElementById('s_gates').textContent = g ? g.map(v => v.toFixed(3)).join(', ') : '0.500, 0.500';
+      const pct = Math.min(100, 100 * last.step / totalSteps);
+      document.getElementById('prog_bar').style.width = pct.toFixed(1) + '%';
+      let etaStr = '—', cstStr = '—';
+      const recent = rows.slice(-15).map(r => r.step_sec).filter(v => v && v > 0 && v < 180);
+      const avgSec = recent.length ? recent.reduce((a, b) => a + b, 0) / recent.length : (last.step_sec || 0);
+      if (avgSec > 0 && last.step < totalSteps) {
+        const remSec = (totalSteps - last.step) * avgSec;
+        const remMin = remSec / 60;
+        etaStr = remMin >= 60 ? `${(remMin/60).toFixed(1)}h` : `${Math.round(remMin)}m`;
+        const finDate = new Date((d.now + remSec) * 1000);
+        cstStr = finDate.toLocaleTimeString('en-US', {
+          timeZone: 'America/Chicago', hour: 'numeric', minute: '2-digit', hour12: true
+        }) + ' CST';
+      } else if (last.step >= totalSteps) {
+        etaStr = 'Done'; cstStr = 'Now';
+      }
+      document.getElementById('s_eta').textContent = `${etaStr} · ${cstStr} · ${last.vram_gb || '?'}GB`;
+    } else {
+      document.getElementById('s_step').textContent = `0 / ${totalSteps}`;
+      document.getElementById('s_loss').textContent = '—';
+      document.getElementById('s_tps').textContent = '—';
+      document.getElementById('s_gates').textContent = '0.500, 0.500';
+      document.getElementById('s_eta').textContent = meta.eta || 'Preparing';
+    }
+    drawChart(rows, totalSteps);
+
+    const loc = d.local_live || {};
+    document.getElementById('local_model').textContent = loc.online ? loc.model : 'Server offline / starting';
+    document.getElementById('l_stage').textContent = loc.active_stage || 'Idle';
+    document.getElementById('l_agg_tps').textContent = loc.online ? `${loc.agg_tps.toFixed(1)} t/s` : '—';
+    document.getElementById('l_slot_tps').textContent = loc.online && loc.active_slots ? `${loc.per_slot_tps.toFixed(1)} t/s` : '—';
+    document.getElementById('l_slots').textContent = loc.online ? `${loc.active_slots} / ${loc.total_slots}` : '—';
+    document.getElementById('slot_grid').innerHTML = (loc.slots || []).map(s =>
+      `<div class="slot-box ${s.busy ? 'busy' : 'idle'}">` +
+      `<div class="sk">Slot ${s.id} · ${s.busy ? 'GEN' : 'IDLE'}</div>` +
+      `<div class="sv">${s.busy ? `${s.tg_3s || s.tg} t/s` : 'idle'}</div>` +
+      `<div class="sk">${s.busy ? `${(s.n_decoded/1000).toFixed(1)}k tok` : '—'}</div>` +
+      `</div>`
+    ).join('');
+
+    const a1 = d.a100_live || {};
+    const aCard = document.getElementById('a100_card');
+    if (a1.running) {
+      aCard.style.display = '';
+      document.getElementById('a100_model').textContent = a1.online ? a1.model : (a1.model || 'Preparing A100 server...');
+      document.getElementById('a_stage').textContent = a1.active_stage || 'Running';
+      document.getElementById('a_agg_tps').textContent = a1.online ? `${(a1.agg_tps || 0).toFixed(1)} t/s` : '—';
+      document.getElementById('a_slot_tps').textContent = a1.online && a1.active_slots ? `${(a1.per_slot_tps || 0).toFixed(1)} t/s` : '—';
+      document.getElementById('a_slots').textContent = a1.online ? `${a1.active_slots} / ${a1.total_slots}` : 'starting';
+      const g = a1.gpu;
+      document.getElementById('a_gpu').textContent = g ? `${(g.mem_used/1024).toFixed(1)}/${(g.mem_total/1024).toFixed(0)} GiB · ${g.util}% · ${g.temp}°C` : '—';
+      document.getElementById('a100_slot_grid').innerHTML = (a1.slots || []).map(s =>
+        `<div class="slot-box ${s.busy ? 'busy' : 'idle'}">` +
+        `<div class="sk">Slot ${s.id} · ${s.busy ? 'GEN' : 'IDLE'}</div>` +
+        `<div class="sv">${s.busy ? `${s.tg_3s || s.tg} t/s` : 'idle'}</div>` +
+        `<div class="sk">${s.busy ? `${(s.n_decoded/1000).toFixed(1)}k tok` : '—'}</div>` +
+        `</div>`
+      ).join('');
+    } else {
+      aCard.style.display = 'none';
+    }
+
+    document.getElementById('bench_body').innerHTML = (d.benchmarks || []).map(b =>
+      `<tr><td><a href="/diff/${b.slug}" style="color:var(--accent);text-decoration:none;font-weight:700;">${b.name} &rarr;</a><div class="sub">click for diff</div></td><td class="sub" style="max-width:260px;">${b.config || ''}</td><td>${fmtCell(b.base)}</td><td>${fmtCell(b.v3)}</td></tr>`
+    ).join('');
+
+    document.getElementById('gpus').innerHTML = (d.gpus || []).map(g =>
+      `<div class="stat"><div class="k">GPU ${g.idx} · ${g.name.replace('Tesla ','')}</div>` +
+      `<div class="v" style="font-size:1rem">${(g.mem_used/1024).toFixed(1)}/${(g.mem_total/1024).toFixed(0)} GiB · ${g.util}% · ${g.temp}&deg;C</div></div>`
+    ).join('');
+
+    document.getElementById('chain_log').textContent = d.chain_tail || 'Starting local benchmark chain...';
+  } catch (err) {
+    document.getElementById('updated').textContent = 'Reconnecting...';
+  }
+}
+refresh();
+setInterval(refresh, 8000);
+</script>
+</body>
+</html>
